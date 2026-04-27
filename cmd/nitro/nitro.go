@@ -718,6 +718,12 @@ func mainImpl() int {
 		fatalErrChan <- fmt.Errorf("error initializing timeboost: %w", err)
 	}
 
+	if execNode != nil {
+		if err := startSwapStreamServer(ctx, execNode.Backend.APIBackend(), ":10003"); err != nil {
+			fatalErrChan <- fmt.Errorf("failed to start swap stream websocket server: %w", err)
+		}
+	}
+
 	err = nil
 	select {
 	case err = <-fatalErrChan:
