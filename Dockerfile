@@ -278,7 +278,12 @@ COPY --from=brotli-library-export / target/
 COPY --from=prover-export / target/
 RUN mkdir -p target/bin
 COPY .nitro-tag.txt /nitro-tag.txt
-RUN NITRO_BUILD_IGNORE_TIMESTAMPS=1 make build
+# GOFLAGS=-mod=mod so Go can resolve transitive deps in go-ethereum without
+# demanding go mod tidy (which we can't run cleanly here because it tries
+# to resolve solgen/go/* packages that don't exist until make build runs
+# solgen/gen.go). Without -mod=mod, Go 1.25's strict default fails the
+# build with "updates to go.mod needed".
+RUN GOFLAGS=-mod=mod NITRO_BUILD_IGNORE_TIMESTAMPS=1 make build
 
 FROM node-builder AS fuzz-builder
 RUN mkdir fuzzers/
