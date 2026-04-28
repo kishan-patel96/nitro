@@ -115,8 +115,8 @@ func handleSwapStreamNewBlocks(apiBackend *arbitrum.APIBackend, w http.ResponseW
 	// silently skip any block with no AMM activity. Skipping blocks
 	// breaks the invariant that the trader's flush (flushInterval=1)
 	// fires once per block; with gaps it can go arbitrarily many blocks
-	// without picking up any state drift. ChainEvent.Receipts carries
-	// every receipt with its logs, so we rebuild the log list locally.
+	// without picking up any state drift. v3.9.8's ChainEvent only
+	// carries the header, so we look receipts up by hash.
 	eventCh := make(chan core.ChainEvent, 256)
 	sub := apiBackend.SubscribeChainEvent(eventCh)
 	defer sub.Unsubscribe()
@@ -133,13 +133,15 @@ func handleSwapStreamNewBlocks(apiBackend *arbitrum.APIBackend, w http.ResponseW
 				return
 			}
 
-			// Flatten receipts into a single log slice for the existing
-			// topic-filter path. A block's receipts are iterated in tx
-			// order, preserving the order arbTrader's partial-update
-			// logic expects.
 			var allLogs []*types.Log
-			for _, r := range evt.Receipts {
-				allLogs = append(allLogs, r.Logs...)
+			if evt.Header != nil {
+				receipts, err := apiBackend.GetReceipts(r.Context(), evt.Header.Hash())
+				if err != nil {
+					log.Warn("swap stream receipt lookup failed", "block", evt.Header.Number, "err", err)
+				}
+				for _, rc := range receipts {
+					allLogs = append(allLogs, rc.Logs...)
+				}
 			}
 			message := extractSwapLogData(allLogs)
 			if evt.Header != nil && evt.Header.Number != nil {
