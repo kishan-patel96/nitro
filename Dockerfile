@@ -278,6 +278,12 @@ COPY --from=brotli-library-export / target/
 COPY --from=prover-export / target/
 RUN mkdir -p target/bin
 COPY .nitro-tag.txt /nitro-tag.txt
+# Run go mod tidy before `make build` so any new transitive deps from
+# locally-added files (e.g. cmd/nitro/swap_stream_server.go pulling in
+# gorilla/websocket) are reflected in go.mod/go.sum. Without this the
+# `go run solgen/gen.go` invocation inside `make build` fails with
+# "updates to go.mod needed; to update it: go mod tidy".
+RUN go mod tidy
 RUN NITRO_BUILD_IGNORE_TIMESTAMPS=1 make build
 
 FROM node-builder AS fuzz-builder
