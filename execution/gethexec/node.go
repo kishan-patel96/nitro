@@ -535,8 +535,10 @@ func CreateExecutionNode(
 	apis = append(apis, rpc.API{
 		Namespace: "arbdebug",
 		Version:   "1.0",
-		Service: NewArbDebugAPI(
+		Service: newArbDebugAPI(
 			l2BlockChain,
+			backend.APIBackend(),
+			execEngine,
 			config.RPC.ArbDebug.BlockRangeBound,
 			config.RPC.ArbDebug.TimeoutQueueBound,
 		),
