@@ -100,13 +100,27 @@ func (a *ArbTimeboostAPI) SendExpressLaneTransaction(ctx context.Context, msg *t
 }
 
 type ArbDebugAPI struct {
-	blockchain        *core.BlockChain
-	blockRangeBound   uint64
-	timeoutQueueBound uint64
+	blockchain                 *core.BlockChain
+	backend                    *arbitrum.APIBackend
+	execEngine                 *ExecutionEngine
+	incomingMessageReplaySlots chan struct{}
+	blockRangeBound            uint64
+	timeoutQueueBound          uint64
 }
 
 func NewArbDebugAPI(blockchain *core.BlockChain, blockRangeBound uint64, timeoutQueueBound uint64) *ArbDebugAPI {
-	return &ArbDebugAPI{blockchain, blockRangeBound, timeoutQueueBound}
+	return newArbDebugAPI(blockchain, nil, nil, blockRangeBound, timeoutQueueBound)
+}
+
+func newArbDebugAPI(blockchain *core.BlockChain, backend *arbitrum.APIBackend, execEngine *ExecutionEngine, blockRangeBound uint64, timeoutQueueBound uint64) *ArbDebugAPI {
+	return &ArbDebugAPI{
+		blockchain:                 blockchain,
+		backend:                    backend,
+		execEngine:                 execEngine,
+		incomingMessageReplaySlots: make(chan struct{}, maxConcurrentIncomingMessageReplays),
+		blockRangeBound:            blockRangeBound,
+		timeoutQueueBound:          timeoutQueueBound,
+	}
 }
 
 type PricingModelHistory struct {

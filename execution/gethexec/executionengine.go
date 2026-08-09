@@ -947,7 +947,15 @@ func (s *ExecutionEngine) createBlockFromNextMessage(msg *arbostypes.MessageWith
 	if err != nil {
 		return nil, nil, nil, fmt.Errorf("failed to recover block %v state: %w", currentBlock.Number(), err)
 	}
+	return s.createBlockFromMessageAtParent(msg, currentBlock, isMsgForPrefetch, isDelayedSequencing)
+}
 
+// createBlockFromMessageAtParent executes an incoming message against parent
+// without inserting the resulting block or attempting state recovery. Callers
+// are responsible for ensuring that parent is the intended canonical parent and
+// that its state is already available.
+func (s *ExecutionEngine) createBlockFromMessageAtParent(msg *arbostypes.MessageWithMetadata, parent *types.Block, isMsgForPrefetch bool, isDelayedSequencing bool) (*types.Block, *state.StateDB, types.Receipts, error) {
+	currentHeader := parent.Header()
 	statedb, err := s.bc.StateAt(currentHeader.Root)
 	if err != nil {
 		return nil, nil, nil, err
@@ -956,7 +964,7 @@ func (s *ExecutionEngine) createBlockFromNextMessage(msg *arbostypes.MessageWith
 	var witness *stateless.Witness
 	var witnessStats *stateless.WitnessStats
 	if s.bc.GetVMConfig().StatelessSelfValidation {
-		witness, err = stateless.NewWitness(currentBlock.Header(), s.bc)
+		witness, err = stateless.NewWitness(parent.Header(), s.bc)
 		if err != nil {
 			return nil, nil, nil, err
 		}
