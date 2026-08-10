@@ -24,6 +24,8 @@ const (
 	// forks (SushiSwap, PancakeSwap V2, Camelot V2, Solidly V2, etc.). The
 	// arbTrader applies the updated reserves directly from event data.
 	uniswapV2SyncTopic = "0x1c411e9a96e071241c2f21f7726b17ae89e3cab4c78be50e062b03a9fffbbad1"
+	// Solidly Sync(uint256,uint256) — used by Ramses V1 and Chronos on Arbitrum.
+	solidlyV2SyncTopic = "0xcf2aa50876cdfbb541206f89af0ee78d44a2abf8d328e37fa4917f982149848a"
 	// Uniswap V3 Swap(address,address,int256,int256,uint160,uint128,int24) —
 	// same topic as Algebra V1 / Camelot V3 (the event types are identical,
 	// Camelot's directional-fee info is emitted separately via Fee() which we
@@ -173,7 +175,7 @@ func extractSwapLogData(logs []*types.Log) swapStreamMessage {
 		logAddress := strings.ToLower(eventLog.Address.String())
 
 		switch {
-		case topic == uniswapV2SyncTopic || topic == uniswapV3SwapTopic || topic == pancakeV3SwapTopic:
+		case topic == uniswapV2SyncTopic || topic == solidlyV2SyncTopic || topic == uniswapV3SwapTopic || topic == pancakeV3SwapTopic:
 			topics = append(topics, topic)
 			allTopics = append(allTopics, nil)
 			addresses = append(addresses, logAddress)
