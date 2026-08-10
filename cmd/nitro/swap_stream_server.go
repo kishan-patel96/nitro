@@ -43,19 +43,32 @@ const (
 	balancerV2SwapTopic = "0x2170c741c41531aec20e7c107c24eecfdd15e69c9bb0a8dd37b1840b9e0b207b"
 	balancerV3SwapTopic = "0x0874b2d545cb271cdbda4e093020c452328b24af12382ed62c4d00f5c26709db"
 
+	// Curve StableSwap-NG mutations cannot be represented by the trader's
+	// pending overlay. Surface their physical pool addresses as route guards
+	// instead of modeled rows so the trader never quotes stale Curve state.
+	curveStableNGTokenExchangeTopic            = "0x8b3e96f2b889fa771c53c981b40daf005f63f637f1869f707052d15a3dd97140"
+	curveStableNGAddLiquidityTopic             = "0x189c623b666b1b45b83d7178f39b8c087cb09774317ca2f53c2d3c3726f222a2"
+	curveStableNGRemoveLiquidityTopic          = "0x347ad828e58cbe534d8f6b67985d791360756b18f0d95fd9f197a66cc46480ea"
+	curveStableNGRemoveLiquidityOneTopic       = "0x6f48129db1f37ccb9cc5dd7e119cb32750cabdf75b48375d730d26ce3659bbe1"
+	curveStableNGRemoveLiquidityImbalanceTopic = "0x3631c28b1f9dd213e0319fb167b554d76b6c283a41143eb400a0d1adb1af1755"
+	curveStableNGRampATopic                    = "0xa2b71ec6df949300b59aab36b55e189697b750119dd349fcfa8c0f779e83c254"
+	curveStableNGStopRampATopic                = "0x46e22fb3709ad289f62ce63d469248536dbc78d82b84a3d7e74ad606dc201938"
+	curveStableNGApplyNewFeeTopic              = "0x750d10a7f37466ce785ee6bcb604aac543358db42afbcc332a3c12a49c80bf6d"
+
 	arbitrumUniswapV4PoolManager = "0x360e68faccca8ca495c1b759fd9eee466db9fb32"
 	balancerV2Vault              = "0xba12222222228d8ba445958a75a0704d566bf2c8"
 	arbitrumBalancerV3Vault      = "0xba1333333333a1ba1108e8412f11850a5c319ba9"
 )
 
 type swapStreamMessage struct {
-	BlockNumber uint64     `json:"blockNumber,omitempty"`
-	Topics      []string   `json:"topics,omitempty"`
-	AllTopics   [][]string `json:"allTopics,omitempty"`
-	TxHashes    []string   `json:"txHashes,omitempty"`
-	Addresses   []string   `json:"addresses,omitempty"`
-	Datas       []string   `json:"datas,omitempty"`
-	Removed     []bool     `json:"removed,omitempty"`
+	BlockNumber    uint64     `json:"blockNumber,omitempty"`
+	Topics         []string   `json:"topics,omitempty"`
+	AllTopics      [][]string `json:"allTopics,omitempty"`
+	TxHashes       []string   `json:"txHashes,omitempty"`
+	Addresses      []string   `json:"addresses,omitempty"`
+	Datas          []string   `json:"datas,omitempty"`
+	Removed        []bool     `json:"removed,omitempty"`
+	BlockedPoolIDs []string   `json:"blockedPoolIds,omitempty"`
 }
 
 var swapStreamUpgrader = websocket.Upgrader{
@@ -165,6 +178,8 @@ func extractSwapLogData(logs []*types.Log) swapStreamMessage {
 	var topics, addresses, datas, txHashes []string
 	var allTopics [][]string
 	var removed []bool
+	var blockedPoolIDs []string
+	var blockedPoolIDSet map[string]struct{}
 
 	for _, eventLog := range logs {
 		if len(eventLog.Topics) == 0 {
@@ -173,6 +188,16 @@ func extractSwapLogData(logs []*types.Log) swapStreamMessage {
 
 		topic := strings.ToLower(eventLog.Topics[0].String())
 		logAddress := strings.ToLower(eventLog.Address.String())
+		if isCurveStableNGMutationTopic(topic) {
+			if blockedPoolIDSet == nil {
+				blockedPoolIDSet = make(map[string]struct{})
+			}
+			if _, seen := blockedPoolIDSet[logAddress]; !seen {
+				blockedPoolIDSet[logAddress] = struct{}{}
+				blockedPoolIDs = append(blockedPoolIDs, logAddress)
+			}
+			continue
+		}
 
 		switch {
 		case topic == uniswapV2SyncTopic || topic == solidlyV2SyncTopic || topic == uniswapV3SwapTopic || topic == pancakeV3SwapTopic:
@@ -211,12 +236,29 @@ func extractSwapLogData(logs []*types.Log) swapStreamMessage {
 	}
 
 	return swapStreamMessage{
-		Topics:    topics,
-		AllTopics: allTopics,
-		TxHashes:  txHashes,
-		Addresses: addresses,
-		Datas:     datas,
-		Removed:   removed,
+		Topics:         topics,
+		AllTopics:      allTopics,
+		TxHashes:       txHashes,
+		Addresses:      addresses,
+		Datas:          datas,
+		Removed:        removed,
+		BlockedPoolIDs: blockedPoolIDs,
+	}
+}
+
+func isCurveStableNGMutationTopic(topic string) bool {
+	switch topic {
+	case curveStableNGTokenExchangeTopic,
+		curveStableNGAddLiquidityTopic,
+		curveStableNGRemoveLiquidityTopic,
+		curveStableNGRemoveLiquidityOneTopic,
+		curveStableNGRemoveLiquidityImbalanceTopic,
+		curveStableNGRampATopic,
+		curveStableNGStopRampATopic,
+		curveStableNGApplyNewFeeTopic:
+		return true
+	default:
+		return false
 	}
 }
 
